@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pynb_checkpoints/
+.env
+data/
