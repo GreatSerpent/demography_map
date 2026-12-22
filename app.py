@@ -49,13 +49,16 @@ def load_table(file_path):
 def load_geo(file_path):
     return gpd.read_parquet(file_path)
 
+# геоданные для построения карты
 boundaries = load_geo("data/processed/szfo_municipalities.parquet")
+# данные по демографии 
 df_dem = load_table("data/processed/mun_for_analysis.parquet")
+# данные по занятости
 df_emp = load_table("data/processed/employment_processed.parquet")
-df_analysis = load_table("data/processed/analysis_result.parquet")
-
-dem_lookup = dict(zip(df_analysis['mun_name'], df_analysis['dem_cluster']))
-emp_lookup = dict(zip(df_analysis['mun_name'], df_analysis['emp_cluster']))
+# кластеры 
+df_clusters = load_table("data/processed/mun_clusters.parquet")
+# данные по кластерам
+cluster_profiles = load_table("data/processed/cluster_profiles.parquet")
 
 PALETTE = [
     '#e67e22',
@@ -67,16 +70,17 @@ PALETTE = [
 ]
 DEFAULT_COLOR = '#bdc3c7'  
 
-dem_classes = sorted(df_analysis['dem_cluster'].dropna().unique())
-DEM_COLORS = {
-    cls: PALETTE[i % len(PALETTE)] for i, cls in enumerate(dem_classes)
-}
+emp_classes = sorted(df_clusters['cluster_num'].dropna().unique())
+EMP_COLORS = {cls: PALETTE[i % len(PALETTE)] for i, cls in enumerate(emp_classes)}
 
-emp_classes = sorted(df_analysis['emp_cluster'].dropna().unique())
-EMP_COLORS = {
-    cls: PALETTE[i % len(PALETTE)] for i, cls in enumerate(emp_classes)
-}
-
+# Словарь муниципалитет -> кластер
+cluster_lookup = (
+    df_clusters
+    .set_index(['region_name', 'mun_name'])['cluster_num']
+    .astype(int)
+    .astype(str)
+    .to_dict()
+)
 
 st.markdown("##### Демографическая карта районов СЗФО")
 
@@ -87,37 +91,39 @@ col_left, col_right = st.columns([1, 1], gap="medium")
 with col_left:
     view_mode = st.radio(
         "Разделы:",
-        ["Общая", "Демография", "Занятость"],
+        ["Статистика", "Кластеризация"],
         horizontal=True,
         label_visibility="collapsed",
     )
 
     mun_list = sorted(df_dem["mun_name"].unique())
+
     selected_mun = st.selectbox(
         "Выберите муниципалитет:",
         mun_list,
-        index=mun_list.index("Великий Новгород"),
+        index=mun_list.index("Окуловский"),
     )
 
     # 1. Подготавливаем данные и палитру в зависимости от режима
     gdf_plot = boundaries.copy()
 
-    if view_mode == "Общая":
-        gdf_plot["category"] = gdf_plot["not_zato"].map({1: "Обычный муниципалитет", 0: "ЗАТО"})
+    if view_mode == "Статистика":
+        gdf_plot["category"] = (gdf_plot["not_zato"].map({1: "Обычный муниципалитет", 0: "ЗАТО"}).fillna("Нет данных").astype(str))
         color_map = {"Обычный муниципалитет": "#3388ff", "ЗАТО": "#ff5733"}
         legend_title = "Статус"
 
-    elif view_mode == "Демография":
-        gdf_plot["category"] = (gdf_plot["mun_name"].map(dem_lookup).fillna("Нет данных").astype(str))
-        color_map = {str(k): v for k, v in DEM_COLORS.items()}
-        color_map["Нет данных"] = DEFAULT_COLOR
-        legend_title = "Кластер (демография)"
+    elif view_mode == "Кластеризация":
+        gdf_plot["category"] = [
+            cluster_lookup.get((region, mun), "Нет данных")
+            for region, mun in zip(
+                gdf_plot["region_name"],
+                gdf_plot["mun_name"]
+            )
+        ]
 
-    elif view_mode == "Занятость":
-        gdf_plot["category"] = (gdf_plot["mun_name"].map(emp_lookup).fillna("Нет данных").astype(str))
         color_map = {str(k): v for k, v in EMP_COLORS.items()}
         color_map["Нет данных"] = DEFAULT_COLOR
-        legend_title = "Кластер (занятость)"
+        legend_title = "Кластер (демография и занятость)"
 
     # 2. Считаем центр и зум для выбранного муниципалитета
     selected_gdf = gdf_plot[gdf_plot["mun_name"] == selected_mun]
@@ -175,8 +181,8 @@ with col_left:
     )
     
     if not selected_gdf.empty:
-        fig.data[-1].marker.line.width = 3
-        fig.data[-1].marker.line.color = "#ff0000"
+        fig.data[-1].marker.line.width = 2
+        fig.data[-1].marker.line.color = "#C71919"
 
     fig.update_layout(
         height=650,
@@ -187,13 +193,12 @@ with col_left:
             y=0.02,
             xanchor="left",
             x=0.02,
-            # bgcolor="rgba(255, 255, 255, 0.7)",
             bordercolor="#34495e",
             borderwidth=1,
         ),
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 with col_right:
     # Общий стиль для графиков
@@ -204,62 +209,64 @@ with col_right:
         yaxis=dict(showgrid=True, gridcolor="rgba(255,255,255,0.1)")
     )
 
-    # Раздел 1 - Демография
-    if view_mode == 'Общая':
-        pass
-
-    elif view_mode == "Демография":
-        dem_cluster = df_analysis['dem_cluster'][df_analysis['mun_name'] == selected_mun].reset_index(drop=True)[0]
-
-        df_filtered_dem = df_dem[df_dem["mun_name"] == selected_mun].sort_values("year")
-
-        layout_style["yaxis"]["title"] = "‰"
-
-        # График 1: Численность 
-        st.markdown("##### Средняя численность населения")
-        fig1 = px.line(df_filtered_dem, x="year", y="average_population", markers=True, 
-                       color_discrete_sequence=["#3b82f6"]) 
-        fig1.update_traces(line=dict(width=2), marker=dict(size=5))
-        fig1.update_layout(**layout_style, yaxis_title="Чел.")
-        st.plotly_chart(fig1, use_container_width=True, config={"displayModeBar": False})
-
-        # График 2: Коэффициенты 
-        st.markdown("##### Демографические коэффициенты")
-        df_melted = df_filtered_dem.melt(
-            id_vars=["year"], value_vars=["natural_growth_rate", "migration_rate", "net_growth_rate"], 
-            var_name="Показатель", value_name="‰"
-        ).replace({
-            "natural_growth_rate": "Естественный прирост", "migration_rate": "Сальдо миграции", 
-            "net_growth_rate": "Общий прирост(убыль)"
-        })
-
-        colors = {"Естественный прирост": "#e74c3c", "Сальдо миграции": "#2ecc71", "Общий прирост(убыль)": "#f1c40f"}
-        dashes = {"Естественный прирост":  "dash", "Сальдо миграции": "dash", "Общий прирост(убыль)": "solid"}
-
-        fig2 = px.line(df_melted, x="year", y="‰", color="Показатель", 
-                       markers=True, color_discrete_map=colors)
-
-        for trace in fig2.data:
-            trace.line.update(width=2, dash=dashes[trace.name])
-            trace.marker.update(size=5, line=dict(width=1, color='#111111'))
-
-        fig2.update_layout(
-            **layout_style, 
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None)
+    # Раздел 1 - Статистика
+    if view_mode == "Статистика":
+        section_mode = st.radio(
+            "Разделы",
+            ["Демография", "Занятость"],
+            horizontal=True,
+            label_visibility="collapsed"
         )
-        fig2.add_hline(y=0, line_dash="dash", line_color="rgba(255,255,255,0.4)", line_width=1)
-        
-        st.plotly_chart(fig2, use_container_width=True, config={"displayModeBar": False})
 
-    # Раздел 2 - Занятость
-    elif view_mode == "Занятость":
-        emp_cluster = df_analysis['emp_cluster'][df_analysis['mun_name'] == selected_mun].reset_index(drop=True)[0]
+        if section_mode == 'Демография':
+            # фильтруем и сортируем демографические данные для выбранного района  
+            df_filtered_dem = df_dem[df_dem["mun_name"] == selected_mun].sort_values("year")
 
-        df_filtered_emp = (df_emp[df_emp["mun_name"] == selected_mun].sort_values("year").copy())
+            layout_style["yaxis"]["title"] = "‰"
 
-        if df_filtered_emp.empty:
-            st.warning(f"⚠️ Для '{selected_mun}' нет данных о занятости в файле.")
-        else:
+            # График 1: Средняя численность населения
+            st.markdown("##### Средняя численность населения")
+            fig1 = px.line(df_filtered_dem, x="year", y="average_population", markers=True, 
+                        color_discrete_sequence=["#3b82f6"]) 
+            fig1.update_traces(line=dict(width=2), marker=dict(size=5))
+            fig1.update_layout(**layout_style, yaxis_title="Чел.")
+            st.plotly_chart(fig1, width="stretch", config={"displayModeBar": False})
+
+            # График 2: Демографические коэффициенты  
+            st.markdown("##### Демографические коэффициенты")
+            df_melted = df_filtered_dem.melt(
+                id_vars=["year"], value_vars=["natural_growth_rate", "migration_rate", "net_growth_rate"], 
+                var_name="Показатель", value_name="‰"
+            ).replace({
+                "natural_growth_rate": "Естественный прирост", "migration_rate": "Сальдо миграции", 
+                "net_growth_rate": "Общий прирост(убыль)"
+            })
+
+            colors = {"Естественный прирост": "#e74c3c", "Сальдо миграции": "#2ecc71", "Общий прирост(убыль)": "#f1c40f"}
+            dashes = {"Естественный прирост":  "dash", "Сальдо миграции": "dash", "Общий прирост(убыль)": "solid"}
+
+            fig2 = px.line(df_melted, x="year", y="‰", color="Показатель", 
+                        markers=True, color_discrete_map=colors)
+
+            for trace in fig2.data:
+                trace.line.update(width=2, dash=dashes[trace.name])
+                trace.marker.update(size=5, line=dict(width=1, color='#111111'))
+
+            fig2.update_layout(
+                **layout_style, 
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None)
+            )
+            fig2.add_hline(y=0, line_dash="dash", line_color="rgba(255,255,255,0.4)", line_width=1)
+            
+            st.plotly_chart(fig2, width="stretch", config={"displayModeBar": False})
+
+        elif section_mode == 'Занятость':
+            # фильтруем и сортируем данные по занятости для выбранного района 
+            df_filtered_emp = df_emp[df_emp["mun_name"] == selected_mun].sort_values("year")
+
+            if df_filtered_emp.empty:
+                st.warning(f"Для '{selected_mun}' нет данных о занятости в файле.")
+
             employment_colors = {
                 "Деловые и финансовые услуги": "#1E5CBE",
                 "Инфраструктура и строительство": "#FDBB07",
@@ -304,7 +311,7 @@ with col_right:
 
             st.plotly_chart(
                 fig_norm,
-                use_container_width=True,
+                width="stretch",
                 config={"displayModeBar": False}
             )
 
@@ -351,6 +358,81 @@ with col_right:
 
             st.plotly_chart(
                 fig_bar,
-                use_container_width=True,
+                width="stretch",
                 config={"displayModeBar": False}
             )
+    
+    # Раздел 2 - Кластеризация
+    elif view_mode == "Кластеризация":
+
+        emp_cols = [
+            'Деловые и финансовые услуги',
+            'Инфраструктура и строительство',
+            'Реальный сектор',
+            'Социальная сфера и управление',
+            'Торговля и услуги населению'
+        ]
+
+        emp_data = cluster_profiles[
+            ['cluster_num'] + emp_cols
+        ].melt(
+            id_vars='cluster_num',
+            var_name='Отрасль',
+            value_name='Доля занятых'
+        )
+
+        fig = px.bar(
+            emp_data,
+            x='cluster_num',
+            y='Доля занятых',
+            color='Отрасль',
+            barmode='group',
+            title='Структура занятости по кластерам'
+        )
+
+        fig.update_layout(
+            height=400,
+            xaxis_title='Кластер',
+            yaxis_title='Доля занятых, %',
+            template='plotly_white'
+        )
+
+        st.plotly_chart(fig, width="stretch")
+
+
+        # 3. График демографических характеристик
+        dem_cols = [
+            'natural_growth_rate',
+            'migration_rate'
+        ]
+
+        dem_data = cluster_profiles[
+            ['cluster_num'] + dem_cols
+        ].melt(
+            id_vars='cluster_num',
+            var_name='Показатель',
+            value_name='Значение'
+        )
+
+        dem_data['Показатель'] = dem_data['Показатель'].replace({
+            'natural_growth_rate': 'Естественный прирост',
+            'migration_rate': 'Миграционный прирост'
+        })
+
+        fig = px.bar(
+            dem_data,
+            x='cluster_num',
+            y='Значение',
+            color='Показатель',
+            barmode='group',
+            title='Демографические характеристики кластеров'
+        )
+
+        fig.update_layout(
+                height=400,
+            xaxis_title='Кластер',
+            yaxis_title='Значение',
+            template='plotly_white'
+        )
+
+        st.plotly_chart(fig, width="stretch")
