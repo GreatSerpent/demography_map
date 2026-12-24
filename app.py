@@ -49,15 +49,10 @@ def load_table(file_path):
 def load_geo(file_path):
     return gpd.read_parquet(file_path)
 
-# геоданные для построения карты
 boundaries = load_geo("data/processed/szfo_municipalities.parquet")
-# данные по демографии 
 df_dem = load_table("data/processed/mun_for_analysis.parquet")
-# данные по занятости
 df_emp = load_table("data/processed/employment_processed.parquet")
-# кластеры 
 df_clusters = load_table("data/processed/mun_clusters.parquet")
-# данные по кластерам
 cluster_profiles = load_table("data/processed/cluster_profiles.parquet")
 
 PALETTE = [
@@ -70,10 +65,9 @@ PALETTE = [
 ]
 DEFAULT_COLOR = '#bdc3c7'  
 
-emp_classes = sorted(df_clusters['cluster_num'].dropna().unique())
-EMP_COLORS = {cls: PALETTE[i % len(PALETTE)] for i, cls in enumerate(emp_classes)}
+clusters = sorted(df_clusters['cluster_num'].dropna().unique())
+CLUSTER_COLORS = {cls: PALETTE[i % len(PALETTE)] for i, cls in enumerate(clusters)}
 
-# Словарь муниципалитет -> кластер
 cluster_lookup = (
     df_clusters
     .set_index(['region_name', 'mun_name'])['cluster_num']
@@ -96,19 +90,45 @@ with col_left:
         label_visibility="collapsed",
     )
 
-    mun_list = sorted(df_dem["mun_name"].unique())
-
-    selected_mun = st.selectbox(
-        "Выберите муниципалитет:",
-        mun_list,
-        index=mun_list.index("Окуловский"),
+    mun_list = (
+        df_dem[['region_name', 'mun_name']]
+        .drop_duplicates()
+        .sort_values(['region_name', 'mun_name'])
     )
+
+    mun_options = [
+        (row.region_name, row.mun_name)
+        for row in mun_list.itertuples(index=False)
+    ]
+
+    default_option = next(
+        (
+            i for i, (region, mun) in enumerate(mun_options)
+            if mun == "Окуловский"
+        ),
+        0
+    )
+
+    selected_region, selected_mun = mun_options[default_option]
+
+    selected_option = st.selectbox(
+        "Выберите муниципалитет:",
+        mun_options,
+        index=default_option,
+        format_func=lambda x: f"{x[1]} — {x[0]}"
+    )
+
+    selected_region, selected_mun = selected_option
 
     # 1. Подготавливаем данные и палитру в зависимости от режима
     gdf_plot = boundaries.copy()
 
     if view_mode == "Статистика":
-        gdf_plot["category"] = (gdf_plot["not_zato"].map({1: "Обычный муниципалитет", 0: "ЗАТО"}).fillna("Нет данных").astype(str))
+        gdf_plot["category"] = (
+            gdf_plot["not_zato"]
+            .map({1: "Обычный муниципалитет", 0: "ЗАТО"})
+            .fillna("Нет данных")
+        )
         color_map = {"Обычный муниципалитет": "#3388ff", "ЗАТО": "#ff5733"}
         legend_title = "Статус"
 
@@ -121,17 +141,26 @@ with col_left:
             )
         ]
 
-        color_map = {str(k): v for k, v in EMP_COLORS.items()}
+        color_map = {str(k): v for k, v in CLUSTER_COLORS.items()}
+
         color_map["Нет данных"] = DEFAULT_COLOR
+
         legend_title = "Кластер (демография и занятость)"
 
     # 2. Считаем центр и зум для выбранного муниципалитета
-    selected_gdf = gdf_plot[gdf_plot["mun_name"] == selected_mun]
+    selected_gdf = gdf_plot[
+        (gdf_plot["region_name"] == selected_region) &
+        (gdf_plot["mun_name"] == selected_mun)
+    ]
+
     if not selected_gdf.empty:
         min_lon, min_lat, max_lon, max_lat = selected_gdf.total_bounds
+
         center_lat = (min_lat + max_lat) / 2
         center_lon = (min_lon + max_lon) / 2
+
         max_span = max(max_lon - min_lon, max_lat - min_lat)
+
         zoom_level = 7.5 if max_span < 1.5 else (6.5 if max_span < 3 else 5.5)
     else:
         center_lat, center_lon, zoom_level = 59.9, 30.3, 5.5
@@ -144,6 +173,9 @@ with col_left:
         featureidkey="properties.mun_name",
         color="category",
         color_discrete_map=color_map,
+        category_orders={
+            "category": sorted(color_map.keys(), key=lambda x: int(x) if x.isdigit() else float("inf"))
+        },
         map_style="open-street-map",  
         center={"lat": center_lat, "lon": center_lon},
         zoom=zoom_level,
@@ -186,7 +218,7 @@ with col_left:
 
     fig.update_layout(
         height=650,
-        margin={"r": 0, "t": 0, "l": 0, "b": 0},
+        margin=dict(r=0, t=0, l=0, b=0),
         legend=dict(
             title=legend_title,
             yanchor="bottom",
@@ -220,7 +252,10 @@ with col_right:
 
         if section_mode == 'Демография':
             # фильтруем и сортируем демографические данные для выбранного района  
-            df_filtered_dem = df_dem[df_dem["mun_name"] == selected_mun].sort_values("year")
+            df_filtered_dem = df_dem[
+                (df_dem["region_name"] == selected_region) &
+                (df_dem["mun_name"] == selected_mun)
+            ].sort_values("year")
 
             layout_style["yaxis"]["title"] = "‰"
 
