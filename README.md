@@ -1,50 +1,52 @@
-# Interactive Map
+# 🗺️ Interactive Map
 
 Интерактивная карта муниципальных образований Северо-Западного федерального округа (СЗФО) для анализа демографических показателей и структуры занятости населения.
 
-## Возможности
+## 📸 Демонстрация
 
-- **Интерактивная карта** — визуализация муниципальных образований.
+<img width="1910" height="890" alt="image" src="https://github.com/user-attachments/assets/222953e3-5c1c-420a-803a-2908ed296e7e" />
+
+## ✨ Возможности
+
+- **Интерактивная карта** — визуализация муниципальных образований СЗФО.
 - **Демография** — анализ численности населения, естественного и миграционного прироста.
 - **Занятость** — анализ отраслевой структуры и динамики занятости.
 - **Кластеризация** — группировка муниципальных образований по демографическим и экономическим характеристикам.
 
-## Установка и запуск
+## 🛠️ Технологический стек
+
+Python · Streamlit · Pandas · GeoPandas · Plotly · Scikit-learn · NumPy
+
+## 🚀 Установка и запуск
 
 ### 1. Клонирование репозитория
 
 ```bash
-git clone https://github.com/GreatSerpent/demography_map.git
-cd demography_map
+git clone https://github.com/GreatSerpent/interactive-map.git
+cd interactive-map
 ```
 
-### 2. Подготовка исходных данных
+### 2. Подготовка данных
 
-Скачайте архив с исходными данными по [ссылке на Google Drive](https://drive.google.com/drive/folders/1OWplGrkraVbhW6auZnrISDtawJnWYnt6), распакуйте его и скопируйте содержимое в папку `data/raw/`.
+Скачайте [исходные данные](https://drive.google.com/drive/folders/1OWplGrkraVbhW6auZnrISDtawJnWYnt6) и поместите их в `data/raw/`.
 
 ### 3. Настройка окружения
 
-Windows:
-
+**Windows:**
 ```bat
 setup.bat
 ```
 
-Linux/macOS:
-
+**Linux/macOS:**
 ```bash
 bash setup.sh
 ```
 
-### 4. Подготовка данных
-
-Запустите конвейер обработки исходных данных:
+### 4. Обработка данных
 
 ```bash
 python run_pipeline.py
 ```
-
-Скрипт выполняет предобработку данных и формирует наборы данных, необходимые для работы приложения.
 
 ### 5. Запуск приложения
 
@@ -52,30 +54,25 @@ python run_pipeline.py
 streamlit run app.py
 ```
 
-Приложение будет доступно по адресу:
+Приложение будет доступно по адресу `http://localhost:8501`.
 
-http://localhost:8501
-
-## Технологический стек
-
-Python, Streamlit, Pandas, GeoPandas, Plotly, Scikit-learn, NumPy.
-
-## Структура проекта
+## 📂 Структура проекта
 
 ```text
-demography_map/
+interactive-map/
 ├── data/
-│   ├── raw/             # Исходные данные
-│   ├── interim/         # Промежуточные данные
-│   └── processed/       # Обработанные данные
-├── preprocessing/       # Предобработка данных
-├── run_pipeline.py      # Конвейер подготовки данных
-├── app.py               # Streamlit-приложение
-├── config.py            # Конфигурация
-├── requirements.txt     # Зависимости
-├── setup.bat            # Установка (Windows)
-└── setup.sh             # Установка (Linux/macOS)
+│   ├── raw/
+│   ├── interim/
+│   └── processed/
+├── preprocessing/
+├── run_pipeline.py
+├── app.py
+├── config.py
+├── requirements.txt
+├── setup.bat
+└── setup.sh
+```
 
-## Автор
+## 👨‍💻 Автор
 
-[Савельев Егор](https://github.com/GreatSerpent)
+**[Егор Савельев](https://github.com/GreatSerpent)**
