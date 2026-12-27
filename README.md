@@ -34,7 +34,7 @@ cd interactive-map
 
 **Windows:**
 ```bat
-setup.bat
+.\setup.bat
 ```
 
 **Linux/macOS:**
