@@ -26,7 +26,6 @@ pyarrow==26.0.1
 pydeck==0.9.4
 pyogrio==0.13.0
 pyproj==3.8.0
-pyrosm==0.29.1
 python-dateutil==4.0.0
 python-dotenv==1.2.5
 python-multipart==0.0.37

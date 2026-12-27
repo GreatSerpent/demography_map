@@ -1,12 +1,11 @@
-
-from pyrosm import OSM
 import re
 import pandas as pd
+import geopandas as gpd
 
 from config import (
-    RAW_OSM_PATH,
     ALL_MUN_NAMES_PATH,
-    BOUNDARIES_PATH,
+    RAW_BOUNDARIES_PATH,
+    CLEAN_BOUNDARIES_PATH,
 )
 
 
@@ -32,13 +31,9 @@ def clean_name(text):
 
 
 def load_boundaries():
-    """Загрузка административных границ из OSM."""
+    """Загрузка административных границ."""
 
-    osm = OSM(str(RAW_OSM_PATH))
-
-    boundaries = osm.get_boundaries(
-        boundary_type="administrative"
-    )
+    boundaries = gpd.read_parquet(RAW_BOUNDARIES_PATH)
 
     # Оставляем административные уровни 4 и 6
     boundaries = boundaries[
@@ -59,10 +54,7 @@ def load_boundaries():
 def match_municipalities(boundaries):
     """Сопоставление геоданных со справочником муниципалитетов."""
 
-    name_data = pd.read_csv(
-        ALL_MUN_NAMES_PATH,
-        sep=";"
-    )
+    name_data = pd.read_csv(ALL_MUN_NAMES_PATH, sep=";")
 
     result = boundaries.merge(
         name_data,
@@ -70,14 +62,10 @@ def match_municipalities(boundaries):
         how="inner"
     )
 
-    result = result[
-        ["not_zato", "region_name", "mun_name", "geometry"]
-    ].copy()
+    result = result[["not_zato", "region_name", "mun_name", "geometry"]].copy()
 
     # Муниципалитеты, для которых не найдены границы
-    not_found = name_data[
-        ~name_data["mun_name"].isin(boundaries["mun_name"])
-    ]
+    not_found = name_data[~name_data["mun_name"].isin(boundaries["mun_name"])]
 
     print(f"Найдено муниципалитетов: {len(result)}")
     print(f"Не найдено муниципалитетов: {len(not_found)}")
@@ -101,20 +89,17 @@ def save_boundaries(boundaries):
     boundaries = boundaries.to_crs(4326)
 
     # Создание директории
-    BOUNDARIES_PATH.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    CLEAN_BOUNDARIES_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     # Сохранение
     boundaries.to_parquet(
-        BOUNDARIES_PATH,
+        CLEAN_BOUNDARIES_PATH,
         compression="zstd",
         write_covering_bbox=True,
         index=False
     )
 
-    print(f"Геоданные сохранены: {BOUNDARIES_PATH}")
+    print(f"Геоданные сохранены: {CLEAN_BOUNDARIES_PATH}")
 
 
 def process_geo():
