@@ -4,7 +4,7 @@ import streamlit as st
 import plotly.express as px
 
 from config import (
-    BOUNDARIES_PATH,
+    CLEAN_BOUNDARIES_PATH,
     CLEAN_DEMOGRAPHY_PATH,
     CLEAN_EMPLOYMENT_PATH,
     MUN_CLUSTERS_PATH,
@@ -51,7 +51,7 @@ def load_table(file_path):
 def load_geo(file_path):
     return gpd.read_parquet(file_path)
 
-boundaries = load_geo(BOUNDARIES_PATH)
+boundaries = load_geo(CLEAN_BOUNDARIES_PATH)
 df_dem = load_table(CLEAN_DEMOGRAPHY_PATH)
 df_emp = load_table(CLEAN_EMPLOYMENT_PATH)
 df_clusters = load_table(MUN_CLUSTERS_PATH)
