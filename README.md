@@ -75,4 +75,4 @@ interactive-map/
 
 ## 👨‍💻 Автор
 
-**[Егор Савельев](https://github.com/GreatSerpent)**
+**[Савельев Е.А.](https://github.com/GreatSerpent)**
